@@ -42,6 +42,17 @@ class StockInController extends Controller
 
         $this->stockTransactionService->createStockIn($validated);
 
+        // Ambil nama produk untuk detail catatan
+        $product = \App\Models\Product::find($validated['product_id']);
+        $productName = $product ? $product->name : "ID #{$validated['product_id']}";
+
+        // Catat transaksi barang masuk ke log aktivitas
+        \App\Models\ActivityLog::record(
+            'TRANSACTION',
+            'Transaksi Stok',
+            "Mencatat barang masuk untuk {$productName} sebanyak {$validated['quantity']} unit"
+        );
+
         return redirect()->route('stock-in.index')->with('success', 'Transaksi barang masuk berhasil dicatat!');
     }
 

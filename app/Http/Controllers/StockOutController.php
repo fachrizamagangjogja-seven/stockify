@@ -41,8 +41,25 @@ class StockOutController extends Controller
         $validated['user_id'] = Auth::id() ?? 1;
         $validated['status']  = 'completed';
 
+        // 1. Ambil data produk & cegah stok minus
+        $product = \App\Models\Product::findOrFail($validated['product_id']);
+
+        if ($product->stock < $validated['quantity']) {
+            return back()
+                ->withInput()
+                ->withErrors(['quantity' => "Stok {$product->name} tidak mencukupi! Sisa stok saat ini hanya {$product->stock} unit."]);
+        }
+
         try {
             $this->stockTransactionService->createStockOut($validated);
+
+            // 2. Catat ke log aktivitas
+            \App\Models\ActivityLog::record(
+                'TRANSACTION',
+                'Transaksi Stok',
+                "Mencatat barang keluar untuk {$product->name} sebanyak {$validated['quantity']} unit"
+            );
+
             return redirect()->route('stock-out.index')->with('success', 'Transaksi barang keluar berhasil dicatat!');
         } catch (Exception $e) {
             return back()->withInput()->withErrors(['quantity' => $e->getMessage()]);

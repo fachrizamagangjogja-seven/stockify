@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryController;
@@ -10,61 +11,87 @@ use App\Http\Controllers\StockOutController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StockOpnameController;
+use App\Http\Controllers\SettingController;
 
 /*
 |--------------------------------------------------------------------------
-| Web Routes
+| Web Routes - Stockify
 |--------------------------------------------------------------------------
 */
 
-// --- Rute Latihan / Practice (Bisa diakses bebas) ---
-Route::name('index-practice')->get('/practice', function () {
-    return view('pages.practice.index');
-});
-
-Route::name('practice.')->group(function () {
-    Route::name('first')->get('practice/1', function () {
-        return view('pages.practice.1');
-    });
-    Route::name('second')->get('practice/2', function () {
-        return view('pages.practice.2');
-    });
-});
 
 
-// --- Rute Tamu (Hanya bisa diakses jika BELUM login) ---
+// --- Rute Tamu (Hanya jika belum login) ---
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.perform');
 });
 
-
-// --- Rute Terproteksi (WAJIB login untuk mengakses sistem gudang) ---
+// --- Rute Terproteksi (Wajib Login) ---
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // Halaman Utama otomatis mengarah ke Dashboard
+    // 1. UMUM (Bisa diakses Admin, Manager, dan Staff)
     Route::get('/', [DashboardController::class, 'index']);
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-
-    // Master Kategori (Tetap menggunakan format {id} milikmu)
-    Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
-    Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
-    Route::put('/categories/{id}', [CategoryController::class, 'update'])->name('categories.update');
-    Route::delete('/categories/{id}', [CategoryController::class, 'destroy'])->name('categories.destroy');
-
-    // Master Supplier & Produk
-    Route::resource('suppliers', SupplierController::class);
-    Route::resource('products', ProductController::class);
-
-    // Mutasi Persediaan
-    Route::resource('stock-in', StockInController::class)->only(['index', 'store', 'destroy']);
-    Route::resource('stock-out', StockOutController::class)->only(['index', 'store', 'destroy']);
-
-    // Laporan Mutasi
-    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
-
-    // Pengaturan Akun / Profil
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+
+    // 2. OPERASIONAL MUTASI STOK (Staff, Manager, dan Admin)
+    Route::middleware('role:staff,manager')->group(function () {
+        Route::resource('stock-in', StockInController::class)->only(['index', 'store', 'destroy']);
+        Route::resource('stock-out', StockOutController::class)->only(['index', 'store', 'destroy']);
+    });
+
+    // 3. LAPORAN & LIHAT DATA MASTER (Manager dan Admin)
+    Route::middleware('role:manager')->group(function () {
+        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/export', [ReportController::class, 'exportCsv'])->name('reports.export');
+        Route::get('/reports/stock', [ReportController::class, 'stockReport'])->name('reports.stock');
+
+        // Hak akses melihat daftar Supplier (Read-Only)
+        Route::resource('suppliers', SupplierController::class)->only(['index', 'show']);
+
+        // Unduh Katalog Produk & Template Import (Diletakkan sebelum resource agar tidak terbaca sebagai ID produk)
+        Route::get('/products/export', [ProductController::class, 'export'])->name('products.export');
+        Route::get('/products/template-import', [ProductController::class, 'templateImport'])->name('products.template-import');
+
+        // Hak akses melihat daftar Produk (Read-Only)
+        Route::resource('products', ProductController::class)->only(['index', 'show']);
+    });
+
+    // 4. MODIFIKASI MASTER DATA & AUDIT TRAIL (Eksklusif Admin)
+    Route::middleware('role:admin')->group(function () {
+        // Master Kategori
+        Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
+        Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
+        Route::put('/categories/{id}', [CategoryController::class, 'update'])->name('categories.update');
+        Route::delete('/categories/{id}', [CategoryController::class, 'destroy'])->name('categories.destroy');
+
+        // Operasi Tambah, Edit, dan Hapus (Supplier)
+        Route::resource('suppliers', SupplierController::class)->except(['index', 'show']);
+
+        // Import Data Produk Massal (Eksklusif Admin)
+        Route::post('/products/import', [ProductController::class, 'import'])->name('products.import');
+
+        // Operasi Tambah, Edit, dan Hapus (Produk)
+        Route::delete('/products/{id}', [ProductController::class, 'destroy'])->name('products.destroy');
+        Route::resource('products', ProductController::class)->except(['index', 'show', 'destroy']);
+
+        // Audit Trail Log Aktivitas
+        Route::get('/reports/activities', [ReportController::class, 'activityLog'])->name('reports.activities');
+
+        // Modul Manajemen Pengguna
+        Route::resource('users', UserController::class)->except(['show', 'create', 'edit']);
+
+        Route::middleware(['auth', 'role:admin'])->group(function () {
+        Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
+        Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
+});
+    });
+
+    // 5. MODUL STOCK OPNAME
+    Route::get('/stock-opname', [StockOpnameController::class, 'index'])->name('stock-opname.index');
+    Route::post('/stock-opname', [StockOpnameController::class, 'store'])->name('stock-opname.store');
 });

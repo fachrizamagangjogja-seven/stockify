@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\StockTransaction;
 
 class Product extends Model
 {
@@ -20,6 +21,7 @@ class Product extends Model
         'purchase_price',
         'selling_price',
         'image',
+        'stock',
         'minimum_stock',
     ];
 
@@ -49,5 +51,13 @@ class Product extends Model
         $stockOut = $this->stockTransactions()->where('type', 'out')->sum('quantity');
 
         return (int) ($stockIn - $stockOut);
+    }
+
+    // Accessor untuk menghitung sisa stok otomatis (Masuk - Keluar)
+    public function getStockAttribute()
+    {
+        $in = $this->stockTransactions()->where('type', 'in')->sum('quantity');
+        $out = $this->stockTransactions()->where('type', 'out')->sum('quantity');
+        return $in - $out;
     }
 }
